@@ -65,7 +65,7 @@ fn print_help() {
     println!(
         r#"Usage: tvd <project-name> [options]
 
-Select a Twitch VOD and download it into a new video project.
+Select a Twitch VOD, download it into a new video project, and create .txt and .srt transcripts.
 
 Options:
   --login <name>             Twitch channel login (or TWITCH_LOGIN; prompted if unset)
@@ -73,7 +73,8 @@ Options:
   --client-secret <secret>   Twitch client secret (or TWITCH_CLIENT_SECRET)
   -h, --help                 Show help
 
-Requires `cvp` and `yt-dlp` on PATH. Saves video as 02_source/<project-name>.mp4.
+Requires `cvp`, `yt-dlp`, `wh`, `opensrt`, and `ffmpeg` on PATH.
+Saves video as 02_source/<project-name>.mp4 and transcripts in 03_assets/.
 
 Example:
   tvd "stream edit" --login themidpackstruggle
