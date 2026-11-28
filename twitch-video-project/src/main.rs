@@ -44,7 +44,7 @@ fn run() -> Result<(), String> {
         return Ok(());
     };
 
-    check_subtitle_dependencies()?;
+    check_dependencies()?;
 
     let project_path = project::create(&options.project_name)?;
     let filename = format!("{}.mp4", project::slug(&options.project_name));
@@ -97,7 +97,7 @@ fn run() -> Result<(), String> {
         "{}-transcript.srt",
         project::slug(&options.project_name)
     ));
-    generate_subtitles(&output_path, &subtitle_path).map_err(|error| {
+    generate_subtitles(&output_path, &subtitle_path, options.model.as_deref()).map_err(|error| {
         format!(
             "{error}; text transcript remains at {}",
             transcript_path.display()
@@ -114,7 +114,29 @@ fn run() -> Result<(), String> {
     Ok(())
 }
 
-fn check_subtitle_dependencies() -> Result<(), String> {
+fn opensrt_dependency_hint(diagnostic: &str) -> Option<String> {
+    if diagnostic.contains("soundfile") || diagnostic.contains("noisereduce") {
+        Some(
+            "opensrt is missing Python audio dependencies. Run `pipx inject opensrt soundfile noisereduce`."
+                .to_owned(),
+        )
+    } else {
+        None
+    }
+}
+
+fn check_dependencies() -> Result<(), String> {
+    let wh = Command::new("wh")
+        .arg("--help")
+        .output()
+        .map_err(|e| format!("could not run wh: {e}. Install Local Whisper and ensure it is on PATH"))?;
+    if !wh.status.success() {
+        return Err(format!(
+            "wh check failed: {}",
+            String::from_utf8_lossy(&wh.stderr).trim()
+        ));
+    }
+
     let opensrt = Command::new("opensrt")
         .arg("--help")
         .output()
@@ -125,11 +147,8 @@ fn check_subtitle_dependencies() -> Result<(), String> {
         })?;
     if !opensrt.status.success() {
         let diagnostic = String::from_utf8_lossy(&opensrt.stderr);
-        if diagnostic.contains("soundfile") || diagnostic.contains("noisereduce") {
-            return Err(format!(
-                "opensrt is missing Python audio dependencies. Run `pipx inject opensrt soundfile noisereduce`. {}",
-                diagnostic.trim()
-            ));
+        if let Some(hint) = opensrt_dependency_hint(&diagnostic) {
+            return Err(format!("{hint} {}", diagnostic.trim()));
         }
         return Err(format!(
             "opensrt dependency check failed: {}",
@@ -150,12 +169,20 @@ fn check_subtitle_dependencies() -> Result<(), String> {
     Ok(())
 }
 
-fn generate_subtitles(video_path: &Path, subtitle_path: &Path) -> Result<(), String> {
-    let status = Command::new("opensrt")
+fn generate_subtitles(
+    video_path: &Path,
+    subtitle_path: &Path,
+    model: Option<&str>,
+) -> Result<(), String> {
+    let mut command = Command::new("opensrt");
+    command
         .arg("generate")
         .arg(video_path)
-        .arg("--withdefaults")
-        .status()
+        .arg("--withdefaults");
+    if let Some(model) = model {
+        command.arg("--model").arg(model);
+    }
+    let status = command.status()
         .map_err(|e| {
             format!("video and text transcript created, but could not run opensrt: {e}")
         })?;
@@ -179,4 +206,32 @@ fn generate_subtitles(video_path: &Path, subtitle_path: &Path) -> Result<(), Str
             subtitle_path.display()
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::opensrt_dependency_hint;
+
+    #[test]
+    fn hint_matches_missing_soundfile() {
+        let diagnostic = "ModuleNotFoundError: No module named 'soundfile'";
+        assert!(opensrt_dependency_hint(diagnostic).is_some());
+    }
+
+    #[test]
+    fn hint_matches_missing_noisereduce() {
+        let diagnostic = "ModuleNotFoundError: No module named 'noisereduce'";
+        assert!(opensrt_dependency_hint(diagnostic).is_some());
+    }
+
+    #[test]
+    fn hint_skips_unrelated_diagnostics() {
+        let diagnostic = "Traceback: some other failure";
+        assert!(opensrt_dependency_hint(diagnostic).is_none());
+    }
+
+    #[test]
+    fn hint_skips_empty_diagnostics() {
+        assert!(opensrt_dependency_hint("").is_none());
+    }
 }

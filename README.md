@@ -9,7 +9,7 @@ Collection of command-line utilities.
 
 ## Twitch VOD transcripts (macOS)
 
-`tvd` saves a plain `.txt` transcript with Local Whisper (`wh`) and timestamped `.srt` subtitles with `opensrt`. Install the required tools in a fresh environment:
+`tvd` saves a plain `.txt` transcript with Local Whisper (`wh`) and timestamped `.srt` subtitles with `opensrt`. Pass `--model tiny|base|small|medium|large` to choose the Whisper model used for subtitles (default `base`). Install the required tools in a fresh environment:
 
 ```bash
 brew install ffmpeg pipx yt-dlp
