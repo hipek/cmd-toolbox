@@ -81,6 +81,13 @@ struct ReleaseAsset {
     browser_download_url: String,
 }
 
+struct UpdateContext<'a> {
+    client: &'a Client,
+    install_dir: &'a Path,
+    platform: &'a str,
+    args: &'a Args,
+}
+
 #[derive(Debug)]
 struct Row {
     name: String,
@@ -138,6 +145,12 @@ fn run(args: Args) -> Result<()> {
         .timeout(Duration::from_secs(45))
         .build()
         .context("could not create HTTP client")?;
+    let context = UpdateContext {
+        client: &client,
+        install_dir: &install_dir,
+        platform: &platform,
+        args: &args,
+    };
 
     let mut rows = Vec::with_capacity(selected.len());
     let mut any_failed = false;
@@ -164,16 +177,7 @@ fn run(args: Args) -> Result<()> {
             result: "failed".to_owned(),
         };
 
-        let result = process_cli(
-            cli,
-            installed,
-            &target,
-            &install_dir,
-            &platform,
-            &client,
-            &args,
-            &mut row,
-        );
+        let result = process_cli(cli, installed, &target, &context, &mut row);
         match result {
             Ok(()) => row.result = "ok".to_owned(),
             Err(error) => {
@@ -248,18 +252,15 @@ fn process_cli(
     cli: &CliConfig,
     installed: Option<Version>,
     target: &Path,
-    install_dir: &Path,
-    platform: &str,
-    client: &Client,
-    args: &Args,
+    context: &UpdateContext,
     row: &mut Row,
 ) -> Result<()> {
     let release_url = format!(
         "https://api.github.com/repos/{}/{}/releases/latest",
         cli.owner, cli.repo
     );
-    verbose(args, &format!("GET {release_url}"));
-    let response = request_with_retries(client, &release_url, args)?;
+    verbose(context.args, &format!("GET {release_url}"));
+    let response = request_with_retries(context.client, &release_url, context.args)?;
     let release: Release = response.json().context("invalid GitHub release response")?;
     let latest = parse_version(&release.tag_name).with_context(|| {
         format!(
@@ -269,11 +270,11 @@ fn process_cli(
     })?;
     row.latest = latest.to_string();
 
-    if args.list {
+    if context.args.list {
         row.action = "list".to_owned();
         return Ok(());
     }
-    if installed.as_ref() == Some(&latest) && !args.force {
+    if installed.as_ref() == Some(&latest) && !context.args.force {
         row.action = "up to date".to_owned();
         eprintln!("{} up to date ({latest})", cli.name);
         return Ok(());
@@ -281,10 +282,16 @@ fn process_cli(
 
     let spec = cli
         .platforms
-        .get(platform)
-        .ok_or_else(|| anyhow!("{} has no asset config for platform {platform}", cli.name))?;
+        .get(context.platform)
+        .ok_or_else(|| {
+            anyhow!(
+                "{} has no asset config for platform {}",
+                cli.name,
+                context.platform
+            )
+        })?;
     if let Some(todo) = &spec.todo {
-        bail!("asset config for {platform} is TODO: {todo}");
+        bail!("asset config for {} is TODO: {todo}", context.platform);
     }
     let archive = select_asset(
         &release.assets,
@@ -292,9 +299,12 @@ fn process_cli(
         &latest,
         &release.tag_name,
     )
-    .with_context(|| format!("cannot select {platform} asset"))?;
-    verbose(args, &format!("selected asset {}", archive.name));
-    row.action = if args.dry_run {
+    .with_context(|| format!("cannot select {} asset", context.platform))?;
+    verbose(
+        context.args,
+        &format!("selected asset {}", archive.name),
+    );
+    row.action = if context.args.dry_run {
         "would install"
     } else if installed.is_some() {
         "update"
@@ -302,26 +312,31 @@ fn process_cli(
         "install"
     }
     .to_owned();
-    if args.dry_run {
+    if context.args.dry_run {
         eprintln!("{} would install {}", cli.name, latest);
         return Ok(());
     }
 
-    let archive_file = download_asset(client, &archive, args).context("archive download failed")?;
+    let archive_file =
+        download_asset(context.client, archive, context.args).context("archive download failed")?;
     verify_checksum_if_available(
-        client,
-        &release.assets,
+        context.client,
+        &release,
         cli.checksum_asset_pattern.as_deref(),
-        &archive,
+        archive,
         archive_file.path(),
         &latest,
-        &release.tag_name,
-        args,
+        context.args,
     )?;
 
-    fs::create_dir_all(install_dir)
-        .with_context(|| format!("cannot create install directory {}", install_dir.display()))?;
-    let stage_dir = tempfile::tempdir_in(install_dir).context("cannot create staging directory")?;
+    fs::create_dir_all(context.install_dir).with_context(|| {
+        format!(
+            "cannot create install directory {}",
+            context.install_dir.display()
+        )
+    })?;
+    let stage_dir =
+        tempfile::tempdir_in(context.install_dir).context("cannot create staging directory")?;
     let staged_binary = stage_dir.path().join(&cli.install_target);
     extract_binary(
         archive_file.path(),
@@ -341,10 +356,10 @@ fn request_with_retries(client: &Client, url: &str, args: &Args) -> Result<Respo
         let mut request = client
             .get(url)
             .header(ACCEPT, "application/vnd.github+json");
-        if let Ok(token) = std::env::var("GITHUB_TOKEN") {
-            if !token.trim().is_empty() {
-                request = request.header(AUTHORIZATION, format!("Bearer {token}"));
-            }
+        if let Ok(token) = std::env::var("GITHUB_TOKEN")
+            && !token.trim().is_empty()
+        {
+            request = request.header(AUTHORIZATION, format!("Bearer {token}"));
         }
         request = request.header(USER_AGENT, "artcraft-cli-updater");
         match request.send() {
@@ -387,10 +402,10 @@ fn download_asset(client: &Client, asset: &ReleaseAsset, args: &Args) -> Result<
         let mut request = client
             .get(&asset.browser_download_url)
             .header(USER_AGENT, "artcraft-cli-updater");
-        if let Ok(token) = std::env::var("GITHUB_TOKEN") {
-            if !token.trim().is_empty() {
-                request = request.bearer_auth(token);
-            }
+        if let Ok(token) = std::env::var("GITHUB_TOKEN")
+            && !token.trim().is_empty()
+        {
+            request = request.bearer_auth(token);
         }
         match request.send() {
             Ok(response) if response.status().is_server_error() => {
@@ -426,22 +441,26 @@ fn download_asset(client: &Client, asset: &ReleaseAsset, args: &Args) -> Result<
 
 fn verify_checksum_if_available(
     client: &Client,
-    assets: &[ReleaseAsset],
+    release: &Release,
     pattern: Option<&str>,
     archive: &ReleaseAsset,
     archive_path: &Path,
     version: &Version,
-    tag: &str,
     args: &Args,
 ) -> Result<()> {
     let checksum_pattern = pattern.unwrap_or("SHA256SUMS.txt");
-    let Some(checksum_asset) = select_optional_asset(assets, checksum_pattern, version, tag)?
+    let Some(checksum_asset) = select_optional_asset(
+        &release.assets,
+        checksum_pattern,
+        version,
+        &release.tag_name,
+    )?
     else {
         eprintln!("checksum asset unavailable for {}", archive.name);
         return Ok(());
     };
     let checksum_file =
-        download_asset(client, &checksum_asset, args).context("checksum download failed")?;
+        download_asset(client, checksum_asset, args).context("checksum download failed")?;
     let text =
         fs::read_to_string(checksum_file.path()).context("checksum asset is not UTF-8 text")?;
     let expected = checksum_for_name(&text, &archive.name)
