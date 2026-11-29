@@ -7,10 +7,12 @@ help:
 build:
 	$(MAKE) -C video-project-creator build
 	$(MAKE) -C twitch-video-project build
+	$(MAKE) -C artcraft-cli-updater build
 
 install: build
 	$(MAKE) -C video-project-creator install
 	$(MAKE) -C twitch-video-project install
+	$(MAKE) -C artcraft-cli-updater install
 
 test:
 	$(MAKE) -C video-project-creator test
