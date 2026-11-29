@@ -802,18 +802,50 @@ fn valid_target_name(name: &str) -> bool {
 
 fn strip_quarantine(target: &Path) {
     #[cfg(target_os = "macos")]
-    match Command::new("xattr")
-        .args(["-d", "com.apple.quarantine"])
-        .arg(target)
-        .status()
     {
-        Ok(status) if status.success() => {}
-        Ok(_) => eprintln!(
-            "warning: could not remove quarantine attribute from {}",
-            target.display()
-        ),
-        Err(error) => {
-            eprintln!("warning: xattr unavailable; could not remove quarantine attribute: {error}")
+        let attributes = match Command::new("xattr").arg(target).output() {
+            Ok(output) if output.status.success() => output,
+            Ok(output) => {
+                let detail = String::from_utf8_lossy(&output.stderr);
+                eprintln!(
+                    "warning: could not inspect attributes on {}: {}",
+                    target.display(),
+                    detail.trim()
+                );
+                return;
+            }
+            Err(error) => {
+                eprintln!(
+                    "warning: xattr unavailable; could not inspect {}: {error}",
+                    target.display()
+                );
+                return;
+            }
+        };
+
+        if !attributes
+            .stdout
+            .split(|byte| *byte == b'\n')
+            .any(|name| name == b"com.apple.quarantine")
+        {
+            return;
+        }
+
+        match Command::new("xattr")
+            .args(["-d", "com.apple.quarantine"])
+            .arg(target)
+            .output()
+        {
+            Ok(output) if output.status.success() => {}
+            Ok(output) => eprintln!(
+                "warning: could not remove quarantine attribute from {}: {}",
+                target.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+            Err(error) => eprintln!(
+                "warning: xattr unavailable; could not remove quarantine attribute from {}: {error}",
+                target.display()
+            ),
         }
     }
     #[cfg(not(target_os = "macos"))]
