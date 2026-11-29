@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "clis": [
+    {
+      "key": "photocraft",
+      "name": "PhotoCraft",
+      "owner": "storytold",
+      "repo": "photocraft",
+      "binary_name": "photocraft-cli",
+      "install_target": "photocraft-cli",
+      "checksum_asset_pattern": "SHA256SUMS.txt",
+      "platforms": {
+        "macos-arm64": {
+          "asset_pattern": "photocraft-cli-{version}-macos-universal.zip",
+          "archive_type": "zip",
+          "archive_binary": "photocraft-cli"
+        },
+        "macos-x64": {
+          "asset_pattern": "photocraft-cli-{version}-macos-universal.zip",
+          "archive_type": "zip",
+          "archive_binary": "photocraft-cli"
+        },
+        "linux-x86_64": {
+          "asset_pattern": "photocraft-{version}-linux-x86_64.tar.gz",
+          "archive_type": "tar.gz",
+          "archive_binary": "photocraft-cli"
+        },
+        "linux-aarch64": {
+          "asset_pattern": "photocraft-{version}-linux-aarch64.tar.gz",
+          "archive_type": "tar.gz",
+          "archive_binary": "photocraft-cli"
+        },
+        "windows-x64": {
+          "asset_pattern": "photocraft-{version}-windows-x64-portable.zip",
+          "archive_type": "zip",
+          "archive_binary": "photocraft-cli.exe"
+        },
+        "windows-x86": {
+          "asset_pattern": "photocraft-{version}-windows-x86-portable.zip",
+          "archive_type": "zip",
+          "archive_binary": "photocraft-cli.exe"
+        }
+      }
+    },
+    {
+      "key": "solidcraft",
+      "name": "SolidCraft",
+      "owner": "tangency-labs",
+      "repo": "solidcraft",
+      "binary_name": "solidcraft-cli",
+      "install_target": "solidcraft-cli",
+      "checksum_asset_pattern": "SHA256SUMS.txt",
+      "platforms": {
+        "macos-arm64": {
+          "asset_pattern": "solidcraft-cli-{version}-macos-universal.zip",
+          "archive_type": "zip",
+          "archive_binary": "solidcraft-cli"
+        },
+        "macos-x64": {
+          "asset_pattern": "solidcraft-cli-{version}-macos-universal.zip",
+          "archive_type": "zip",
+          "archive_binary": "solidcraft-cli"
+        },
+        "linux-x86_64": {
+          "asset_pattern": "solidcraft-cli-{version}-linux-x86_64.tar.gz",
+          "archive_type": "tar.gz",
+          "archive_binary": "solidcraft-cli"
+        },
+        "linux-aarch64": {
+          "asset_pattern": "solidcraft-cli-{version}-linux-aarch64.tar.gz",
+          "archive_type": "tar.gz",
+          "archive_binary": "solidcraft-cli"
+        },
+        "windows-x64": {
+          "asset_pattern": "solidcraft-cli-{version}-windows-x64.zip",
+          "archive_type": "zip",
+          "archive_binary": "solidcraft-cli.exe"
+        },
+        "windows-x86": {
+          "asset_pattern": "solidcraft-cli-{version}-windows-x86.zip",
+          "archive_type": "zip",
+          "archive_binary": "solidcraft-cli.exe"
+        },
+        "windows-arm64": {
+          "asset_pattern": "solidcraft-cli-{version}-windows-arm64.zip",
+          "archive_type": "zip",
+          "archive_binary": "solidcraft-cli.exe"
+        }
+      }
+    },
+    {
+      "key": "vectorcraft",
+      "name": "VectorCraft",
+      "owner": "storytold",
+      "repo": "vectorcraft",
+      "binary_name": "vectorcraft-cli",
+      "install_target": "vectorcraft-cli",
+      "checksum_asset_pattern": "SHA256SUMS.txt",
+      "platforms": {
+        "macos-arm64": {
+          "asset_pattern": "vectorcraft-cli-{version}-macos-universal.zip",
+          "archive_type": "zip",
+          "archive_binary": "vectorcraft-cli"
+        },
+        "macos-x64": {
+          "asset_pattern": "vectorcraft-cli-{version}-macos-universal.zip",
+          "archive_type": "zip",
+          "archive_binary": "vectorcraft-cli"
+        },
+        "linux-x86_64": {
+          "asset_pattern": "vectorcraft-{version}-linux-x86_64.tar.gz",
+          "archive_type": "tar.gz",
+          "archive_binary": "vectorcraft-cli"
+        },
+        "linux-aarch64": {
+          "asset_pattern": "vectorcraft-{version}-linux-aarch64.tar.gz",
+          "archive_type": "tar.gz",
+          "archive_binary": "vectorcraft-cli"
+        },
+        "windows-x64": {
+          "asset_pattern": "vectorcraft-{version}-windows-x64-portable.zip",
+          "archive_type": "zip",
+          "archive_binary": "vectorcraft-cli.exe"
+        },
+        "windows-arm64": {
+          "asset_pattern": "vectorcraft-{version}-windows-arm64-portable.zip",
+          "archive_type": "zip",
+          "archive_binary": "vectorcraft-cli.exe"
+        },
+        "windows-x86": {
+          "asset_pattern": "vectorcraft-{version}-windows-x86-portable.zip",
+          "archive_type": "zip",
+          "archive_binary": "vectorcraft-cli.exe"
+        }
+      }
+    }
+  ]
+}
