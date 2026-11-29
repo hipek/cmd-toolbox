@@ -3,6 +3,7 @@ mod project;
 mod selector;
 mod twitch;
 
+use std::path::Path;
 use std::process::Command;
 
 fn main() {
@@ -42,6 +43,8 @@ fn run() -> Result<(), String> {
     let Some(video) = selected else {
         return Ok(());
     };
+
+    check_dependencies()?;
 
     let project_path = project::create(&options.project_name)?;
     let filename = format!("{}.mp4", project::slug(&options.project_name));
@@ -90,11 +93,145 @@ fn run() -> Result<(), String> {
         )
     })?;
 
+    let subtitle_path = project_path.join("03_assets").join(format!(
+        "{}-transcript.srt",
+        project::slug(&options.project_name)
+    ));
+    generate_subtitles(&output_path, &subtitle_path, options.model.as_deref()).map_err(|error| {
+        format!(
+            "{error}; text transcript remains at {}",
+            transcript_path.display()
+        )
+    })?;
+
     println!(
-        "Downloaded '{}' into {}\nSaved transcript to {}",
+        "Downloaded '{}' into {}\nSaved transcript to {}\nSaved subtitles to {}",
         video.title,
         output_path.display(),
-        transcript_path.display()
+        transcript_path.display(),
+        subtitle_path.display()
     );
     Ok(())
+}
+
+fn opensrt_dependency_hint(diagnostic: &str) -> Option<String> {
+    if diagnostic.contains("soundfile") || diagnostic.contains("noisereduce") {
+        Some(
+            "opensrt is missing Python audio dependencies. Run `pipx inject opensrt soundfile noisereduce`."
+                .to_owned(),
+        )
+    } else {
+        None
+    }
+}
+
+fn check_dependencies() -> Result<(), String> {
+    let wh = Command::new("wh")
+        .arg("--help")
+        .output()
+        .map_err(|e| format!("could not run wh: {e}. Install Local Whisper and ensure it is on PATH"))?;
+    if !wh.status.success() {
+        return Err(format!(
+            "wh check failed: {}",
+            String::from_utf8_lossy(&wh.stderr).trim()
+        ));
+    }
+
+    let opensrt = Command::new("opensrt")
+        .arg("--help")
+        .output()
+        .map_err(|e| {
+            format!(
+                "could not run opensrt: {e}. Install opensrt with pipx and ensure it is on PATH"
+            )
+        })?;
+    if !opensrt.status.success() {
+        let diagnostic = String::from_utf8_lossy(&opensrt.stderr);
+        if let Some(hint) = opensrt_dependency_hint(&diagnostic) {
+            return Err(format!("{hint} {}", diagnostic.trim()));
+        }
+        return Err(format!(
+            "opensrt dependency check failed: {}",
+            diagnostic.trim()
+        ));
+    }
+
+    let ffmpeg = Command::new("ffmpeg")
+        .arg("-version")
+        .output()
+        .map_err(|e| format!("could not run ffmpeg: {e}. Install with `brew install ffmpeg`"))?;
+    if !ffmpeg.status.success() {
+        return Err(format!(
+            "ffmpeg check failed: {}",
+            String::from_utf8_lossy(&ffmpeg.stderr).trim()
+        ));
+    }
+    Ok(())
+}
+
+fn generate_subtitles(
+    video_path: &Path,
+    subtitle_path: &Path,
+    model: Option<&str>,
+) -> Result<(), String> {
+    let mut command = Command::new("opensrt");
+    command
+        .arg("generate")
+        .arg(video_path)
+        .arg("--withdefaults");
+    if let Some(model) = model {
+        command.arg("--model").arg(model);
+    }
+    let status = command.status()
+        .map_err(|e| {
+            format!("video and text transcript created, but could not run opensrt: {e}")
+        })?;
+    let generated_path = video_path.with_extension("srt");
+    if !status.success() {
+        let _ = std::fs::remove_file(&generated_path);
+        return Err(format!(
+            "video and text transcript created, but opensrt exited with status {status}"
+        ));
+    }
+    if !generated_path.is_file() {
+        return Err(format!(
+            "opensrt completed but did not create expected subtitle file {}",
+            generated_path.display()
+        ));
+    }
+    std::fs::rename(&generated_path, subtitle_path).map_err(|e| {
+        format!(
+            "opensrt created subtitles at {}, but could not move them to {}: {e}",
+            generated_path.display(),
+            subtitle_path.display()
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::opensrt_dependency_hint;
+
+    #[test]
+    fn hint_matches_missing_soundfile() {
+        let diagnostic = "ModuleNotFoundError: No module named 'soundfile'";
+        assert!(opensrt_dependency_hint(diagnostic).is_some());
+    }
+
+    #[test]
+    fn hint_matches_missing_noisereduce() {
+        let diagnostic = "ModuleNotFoundError: No module named 'noisereduce'";
+        assert!(opensrt_dependency_hint(diagnostic).is_some());
+    }
+
+    #[test]
+    fn hint_skips_unrelated_diagnostics() {
+        let diagnostic = "Traceback: some other failure";
+        assert!(opensrt_dependency_hint(diagnostic).is_none());
+    }
+
+    #[test]
+    fn hint_skips_empty_diagnostics() {
+        assert!(opensrt_dependency_hint("").is_none());
+    }
 }
