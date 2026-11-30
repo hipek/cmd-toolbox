@@ -23,3 +23,11 @@ pipx inject opensrt soundfile noisereduce
 ```
 
 Start Local Whisper before running `tvd` with `wh start`. `opensrt` imports `soundfile` and `noisereduce`, which are not declared as package dependencies, so install them into its pipx environment with the inject command above. `tvd` writes both transcript files to the project's `03_assets` folder.
+
+## Youtube uploading functionality (macOS)
+
+# not implemented yet
+
+```bash
+pipx install youtube-cli-uploader
+```
