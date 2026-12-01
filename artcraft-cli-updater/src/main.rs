@@ -343,6 +343,8 @@ fn process_cli(
         &spec.archive_type,
         &spec.archive_binary,
         &staged_binary,
+        &latest,
+        &release.tag_name,
     )?;
     atomic_install(&staged_binary, target)?;
     strip_quarantine(target);
@@ -535,6 +537,8 @@ fn extract_binary(
     archive_type: &str,
     binary_path: &str,
     destination: &Path,
+    version: &Version,
+    tag: &str,
 ) -> Result<()> {
     let expected = safe_archive_path(binary_path)?;
     let mut output = OpenOptions::new()
@@ -593,7 +597,10 @@ fn extract_binary(
                 if entry_type.is_symlink() || entry_type.is_hard_link() {
                     bail!("tar links are not allowed: {entry_path}");
                 }
-                if entry_type.is_file() && archive_entry_matches(&normalized, &expected) {
+                if entry_type.is_file()
+                    && archive_binary_regex(&expected, version, tag)?
+                        .is_match(&normalized)
+                {
                     if found {
                         bail!("archive contains duplicate configured binary path {binary_path:?}");
                     }
@@ -649,6 +656,16 @@ fn archive_entry_matches(entry: &str, expected: &str) -> bool {
     } else {
         entry.rsplit('/').next() == Some(expected)
     }
+}
+
+// tar.gz entries carry versioned top-level directories, so archive_binary for
+// tar.gz supports {version}/{tag} placeholders and a * wildcard per path segment.
+fn archive_binary_regex(pattern: &str, version: &Version, tag: &str) -> Result<Regex> {
+    let mut regex = regex::escape(pattern);
+    regex = regex.replace("\\{version\\}", &regex::escape(&version.to_string()));
+    regex = regex.replace("\\{tag\\}", &regex::escape(tag));
+    regex = regex.replace("\\*", "[^/]*");
+    Regex::new(&format!("^{regex}$")).context("invalid archive_binary pattern")
 }
 
 fn atomic_install(staged: &Path, target: &Path) -> Result<()> {
@@ -1327,7 +1344,7 @@ mod tests {
         build_tar_gz(&archive, &[("pkg/bin/tool", b"tar payload"), ("README", b"x")]);
         let destination = dir.path().join("out-tool");
 
-        extract_binary(&archive, "tar.gz", "tool", &destination).unwrap();
+        extract_binary(&archive, "tar.gz", "*/bin/tool", &destination, &Version::new(1, 2, 3), "v1.2.3").unwrap();
         assert_eq!(fs::read(&destination).unwrap(), b"tar payload");
 
         #[cfg(unix)]
@@ -1345,7 +1362,7 @@ mod tests {
         build_zip(&archive, &[("pkg/sub/tool.exe", b"zip payload")]);
         let destination = dir.path().join("out-tool");
 
-        extract_binary(&archive, "zip", "tool.exe", &destination).unwrap();
+        extract_binary(&archive, "zip", "tool.exe", &destination, &Version::new(1, 2, 3), "v1.2.3").unwrap();
         assert_eq!(fs::read(&destination).unwrap(), b"zip payload");
     }
 
@@ -1354,11 +1371,52 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let archive = dir.path().join("a.tar.gz");
         build_tar_gz(&archive, &[("other", b"x")]);
-        assert!(extract_binary(&archive, "tar.gz", "tool", &dir.path().join("o")).is_err());
+        assert!(extract_binary(&archive, "tar.gz", "tool", &dir.path().join("o"), &Version::new(1, 2, 3), "v1.2.3").is_err());
 
         let archive = dir.path().join("b.zip");
         build_zip(&archive, &[("a/tool", b"1"), ("b/tool", b"2")]);
-        assert!(extract_binary(&archive, "zip", "tool", &dir.path().join("o")).is_err());
+        assert!(extract_binary(&archive, "zip", "tool", &dir.path().join("o"), &Version::new(1, 2, 3), "v1.2.3").is_err());
+    }
+
+    #[test]
+    fn archive_binary_regex_matches_wildcards_and_placeholders() {
+        let version = Version::new(1, 2, 3);
+        let re = archive_binary_regex("*/bin/tool", &version, "v1.2.3").unwrap();
+        assert!(re.is_match("tool-1.2.3-linux-x86_64/bin/tool"));
+        assert!(!re.is_match("tool-1.2.3-linux-x86_64/share/tool"));
+        // wildcard stays within one path segment
+        assert!(!re.is_match("a/b/bin/tool"));
+        // completion files with the same basename do not match
+        assert!(!re.is_match("tool-1.2.3-linux-x86_64/share/bash-completion/completions/tool"));
+
+        let re = archive_binary_regex("pkg-{version}/bin/tool", &version, "v1.2.3").unwrap();
+        assert!(re.is_match("pkg-1.2.3/bin/tool"));
+        assert!(!re.is_match("pkg-1.2.4/bin/tool"));
+    }
+
+    #[test]
+    fn extract_binary_tar_gz_matches_versioned_top_dir_via_wildcard() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("a.tar.gz");
+        build_tar_gz(
+            &archive,
+            &[
+                ("tool-1.2.3-linux-x86_64/bin/tool", b"payload"),
+                ("tool-1.2.3-linux-x86_64/share/completions/tool", b"x"),
+            ],
+        );
+        let destination = dir.path().join("out-tool");
+
+        extract_binary(
+            &archive,
+            "tar.gz",
+            "*/bin/tool",
+            &destination,
+            &Version::new(1, 2, 3),
+            "v1.2.3",
+        )
+        .unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"payload");
     }
 
     #[test]
@@ -1367,7 +1425,7 @@ mod tests {
         let archive = dir.path().join("a.rar");
         fs::write(&archive, b"not an archive").unwrap();
         assert!(
-            extract_binary(&archive, "rar", "tool", &dir.path().join("o")).is_err()
+            extract_binary(&archive, "rar", "tool", &dir.path().join("o"), &Version::new(1, 2, 3), "v1.2.3").is_err()
         );
 
         // tar entry with an unsafe path is rejected (raw header bypasses Builder's guard).
@@ -1385,7 +1443,7 @@ mod tests {
             builder.into_inner().unwrap().finish().unwrap();
         }
         assert!(
-            extract_binary(&archive, "tar.gz", "evil", &dir.path().join("o")).is_err()
+            extract_binary(&archive, "tar.gz", "evil", &dir.path().join("o"), &Version::new(1, 2, 3), "v1.2.3").is_err()
         );
     }
 
