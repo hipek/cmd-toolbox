@@ -31,3 +31,19 @@ Start Local Whisper before running `tvd` with `wh start`. `opensrt` imports `sou
 ```bash
 pipx install youtube-cli-uploader
 ```
+
+## Linux / mint / debian compilation / run error
+
+if you see error:
+
+`error while loading shared libraries: libssl.so.4: cannot open shared object file: No such file or directory`
+
+export openssl vars and build it again
+
+
+```bash
+export OPENSSL_NO_VENDOR=1
+export OPENSSL_LIB_DIR=/usr/lib/x86_64-linux-gnu
+export OPENSSL_INCLUDE_DIR=/usr/include
+
+```
