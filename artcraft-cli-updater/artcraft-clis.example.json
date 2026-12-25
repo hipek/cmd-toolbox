@@ -52,12 +52,12 @@
       "checksum_asset_pattern": "SHA256SUMS.txt",
       "platforms": {
         "macos-arm64": {
-          "asset_pattern": "solidcraft-cli-{version}-macos-universal.zip",
+          "asset_pattern": "solidcraft-cli-{version}-macos-aarch64.zip",
           "archive_type": "zip",
           "archive_binary": "solidcraft-cli"
         },
         "macos-x64": {
-          "asset_pattern": "solidcraft-cli-{version}-macos-universal.zip",
+          "asset_pattern": "solidcraft-cli-{version}-macos-x86_64.zip",
           "archive_type": "zip",
           "archive_binary": "solidcraft-cli"
         },
