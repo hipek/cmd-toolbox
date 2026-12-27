@@ -26,11 +26,40 @@ Start Local Whisper before running `tvd` with `wh start`. `opensrt` imports `sou
 
 ## Youtube uploading functionality (macOS)
 
-# not implemented yet
+Uses the `youtube-cli-uploader` pipx package (`youtube-upload`, `youtube-authorize`, `youtube-delete`). Configuration is file-based — no env vars needed.
+
+Install:
 
 ```bash
 pipx install youtube-cli-uploader
 ```
+
+One-time setup (Google Cloud Console):
+
+1. Enable **YouTube Data API v3**.
+2. Create an OAuth consent screen (External is fine, add yourself as test user).
+3. Create an **OAuth Client ID** of type **Desktop app** and download it as `client_secret.json`.
+4. Save it to `~/.config/youtube-api-uploader/client_secret.json`, then authorize (opens a browser on `localhost:8765`):
+
+```bash
+youtube-authorize
+```
+
+This creates `~/.config/youtube-api-uploader/token.json` (chmod 600) and prints your channel ID. Scopes: `youtube.upload` + `youtube.force-ssl`. If the refresh token is ever revoked, just re-run `youtube-authorize`.
+
+Upload (token auto-refreshes on each run):
+
+```bash
+youtube-upload VIDEO.mp4 \
+  --title "My title" \
+  --description-file desc.txt \
+  --tag "tag1" --tag "tag2" \
+  --thumbnail thumb.jpg \
+  --captions subs.srt \
+  --privacy private
+```
+
+Defaults: `--category 28` (Science & Tech), `--language en`, `--privacy private`. Uploads are resumable — state is kept in `<video>.youtube-upload.json`, so re-running continues an interrupted upload.
 
 ## Linux / mint / debian compilation / run error
 
