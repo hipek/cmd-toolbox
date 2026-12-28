@@ -17,6 +17,7 @@ install: build
 test:
 	$(MAKE) -C video-project-creator test
 	$(MAKE) -C twitch-video-project test
+	$(MAKE) -C artcraft-cli-updater test
 
 clean:
 	find . -type d -name target -exec rm -rf {} + 2>/dev/null || true
