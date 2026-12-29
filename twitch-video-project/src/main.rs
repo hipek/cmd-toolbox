@@ -97,7 +97,7 @@ fn run() -> Result<(), String> {
         "{}-transcript.srt",
         project::slug(&options.project_name)
     ));
-    generate_subtitles(&output_path, &subtitle_path, options.model.as_deref()).map_err(|error| {
+    generate_subtitles(&output_path, &subtitle_path, options.model.as_deref().unwrap_or("base")).map_err(|error| {
         format!(
             "{error}; text transcript remains at {}",
             transcript_path.display()
@@ -172,16 +172,15 @@ fn check_dependencies() -> Result<(), String> {
 fn generate_subtitles(
     video_path: &Path,
     subtitle_path: &Path,
-    model: Option<&str>,
+    model: &str,
 ) -> Result<(), String> {
     let mut command = Command::new("opensrt");
     command
         .arg("generate")
         .arg(video_path)
-        .arg("--withdefaults");
-    if let Some(model) = model {
-        command.arg("--model").arg(model);
-    }
+        .arg("--withdefaults")
+        .arg("--model")
+        .arg(model);
     let status = command.status()
         .map_err(|e| {
             format!("video and text transcript created, but could not run opensrt: {e}")

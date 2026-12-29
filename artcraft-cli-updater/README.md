@@ -34,7 +34,7 @@ Config is JSON with `schema_version: 1` and a `clis` array. Each CLI has a uniqu
 
 Each platform entry sets an `asset_pattern`, `archive_type` (`zip` or `tar.gz`), and `archive_binary` path or basename. Patterns support `{version}` (semver without the leading `v`), `{tag}` (release tag as published), and `*` wildcard. Pattern must match exactly one release asset. A basename for `archive_binary` matches that filename wherever it occurs in the archive; duplicate matches fail safely.
 
-To add a CLI, add an entry copied from an existing one, set its GitHub repo, command/install names, and add patterns for each supported host key (`macos-arm64`, `macos-x64`, `linux-x86_64`, `linux-aarch64`, `windows-x64`, `windows-arm64`, `windows-x86`). Only configure release assets whose names and archive contents you have confirmed.
+To add a CLI, add an entry copied from an existing one, set its GitHub repo, command/install names, and add patterns for each supported host key (`macos-arm64`, `macos-x64`, `linux-x86_64`, `linux-aarch64`, `linux-x86`, `windows-x64`, `windows-arm64`, `windows-x86`). Only configure release assets whose names and archive contents you have confirmed.
 
 Use `--config /path/to/config.json` to choose a different file. The updater never creates or overwrites the user config.
 
