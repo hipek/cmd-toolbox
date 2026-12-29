@@ -2,20 +2,22 @@
 
 Rust tool to update configured ArtCraft CLI binaries from GitHub Releases.
 
-## Install and run
-
-Build from this directory:
+## Install
 
 ```sh
-cargo build --release
+make install    # builds and installs ~/bin/artcraft-cli-updater
 ```
+
+The repo-level `make install` installs this tool too.
+
+## Usage
 
 Copy `artcraft-clis.example.json` to `~/.artcraft-clis.json`, then run:
 
 ```sh
-./target/release/artcraft-cli-updater --list
-./target/release/artcraft-cli-updater --dry-run
-./target/release/artcraft-cli-updater
+artcraft-cli-updater --list
+artcraft-cli-updater --dry-run
+artcraft-cli-updater
 ```
 
 On Windows, the default config is `%USERPROFILE%\.artcraft-clis.json`.
